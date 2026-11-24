@@ -8,6 +8,7 @@
 
 import Database from 'better-sqlite3'
 import { todayLocal, dateStrToBit } from '../engine/engine.js'
+import { runMigrations } from './migrations.js'
 
 export function offsetDate(baseDate: string, daysOffset: number): string {
   const [y, m, d] = baseDate.split('-').map(Number)
@@ -46,6 +47,7 @@ interface ActivityDef {
 }
 
 export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
+  runMigrations(db)
   const today = options.today ?? todayLocal()
   const rng = createRng(options.seed ?? 987654321)
 

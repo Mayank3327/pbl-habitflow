@@ -5,8 +5,9 @@ import fs from 'fs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-// Store DB file next to this module (in server/)
-const DATA_DIR = path.join(__dirname, '..', 'data')
+// Store DB file in server/data/ regardless of whether running from src/ or dist/
+const serverRoot = path.resolve(__dirname, '..', '..')
+const DATA_DIR = path.join(serverRoot, 'data')
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true })
 
 const DB_PATH = process.env.DB_PATH ?? path.join(DATA_DIR, 'habitflow.db')

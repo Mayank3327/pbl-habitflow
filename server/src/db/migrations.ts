@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3'
 import { getDb } from './database.js'
 
 const MIGRATIONS: { version: number; sql: string }[] = [
@@ -99,8 +100,8 @@ const MIGRATIONS: { version: number; sql: string }[] = [
   },
 ]
 
-export function runMigrations() {
-  const db = getDb()
+export function runMigrations(database?: Database.Database) {
+  const db = database ?? getDb()
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (

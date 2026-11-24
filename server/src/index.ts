@@ -5,6 +5,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import fs from 'fs'
 import { runMigrations } from './db/migrations.js'
+import { seedDatabase } from './db/seed.js'
+import { getDb } from './db/database.js'
 
 // Route imports (added phase by phase)
 import routinesRouter    from './routes/routines.js'
@@ -26,6 +28,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // Run DB migrations before starting
 runMigrations()
+
+// Auto-seed with 90-day demo dataset if database has no routines yet
+const db = getDb()
+const routineCount = db.prepare('SELECT count(*) as c FROM routines').get() as { c: number }
+if (routineCount.c === 0) {
+  console.log('Fresh database detected. Auto-seeding 90-day student demo dataset...')
+  seedDatabase(db)
+}
 
 const app = express()
 const PORT = Number(process.env.PORT ?? 3001)
