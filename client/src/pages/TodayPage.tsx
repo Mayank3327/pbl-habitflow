@@ -7,6 +7,7 @@ import { getRoutineIcon } from '../lib/icons'
 import { DurationModal } from '../components/today/DurationModal'
 import { SkipModal } from '../components/today/SkipModal'
 import { RestDayModal } from '../components/today/RestDayModal'
+import { TickTopicPromptModal } from '../components/today/TickTopicPromptModal'
 import { SkeletonCard, SkeletonList } from '../components/ui/Skeleton'
 import { EmptyState } from '../components/ui/EmptyState'
 import { useToast } from '../components/ui/Toast'
@@ -62,6 +63,7 @@ export default function TodayPage() {
   const [durationItem, setDurationItem] = useState<DayItem | null>(null)
   const [skipItem, setSkipItem] = useState<DayItem | null>(null)
   const [restModalOpen, setRestModalOpen] = useState(false)
+  const [topicPromptItem, setTopicPromptItem] = useState<DayItem | null>(null)
 
   // 1. Fetch Day Data
   const {
@@ -154,16 +156,19 @@ export default function TodayPage() {
   const isFuture = selectedDate > systemToday
   const isToday = selectedDate === systemToday
 
-  const handleComplete = (item: DayItem) => {
+  const handleComplete = async (item: DayItem) => {
     if (isFuture) return
     if (item.target_type === 'duration') {
       setDurationItem(item)
     } else {
-      setLogMut.mutate({
+      await setLogMut.mutateAsync({
         activity_id: item.activity_id,
         date: selectedDate,
         status: 'completed',
       })
+      if (item.subject_id) {
+        setTopicPromptItem(item)
+      }
     }
   }
 
@@ -554,14 +559,27 @@ export default function TodayPage() {
         item={durationItem}
         onConfirm={async (minutes, note) => {
           if (!durationItem) return
+          const item = durationItem
           await setLogMut.mutateAsync({
-            activity_id: durationItem.activity_id,
+            activity_id: item.activity_id,
             date: selectedDate,
             status: 'completed',
             minutes_actual: minutes,
             note,
           })
+          if (item.subject_id) {
+            setTopicPromptItem(item)
+          }
         }}
+      />
+
+      {/* Tick off Syllabus Topic Prompt Modal */}
+      <TickTopicPromptModal
+        open={topicPromptItem !== null}
+        onClose={() => setTopicPromptItem(null)}
+        subjectId={topicPromptItem?.subject_id ?? null}
+        subjectName={topicPromptItem?.subject_name ?? null}
+        activityName={topicPromptItem?.name ?? ''}
       />
 
       {/* Skip Modal */}

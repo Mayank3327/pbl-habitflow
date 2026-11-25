@@ -136,6 +136,13 @@ export function* dateRange(from: string, to: string): Generator<string> {
   }
 }
 
+/** Offset a YYYY-MM-DD date by daysOffset (+/-) in local calendar days */
+export function offsetDate(baseDate: string, daysOffset: number): string {
+  const [y, m, d] = baseDate.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + daysOffset)
+  return localDateStr(dt)
+}
+
 // ─────────────────────── buildDaySummaries ───────────────────────────────────
 
 /**

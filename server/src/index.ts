@@ -23,6 +23,7 @@ import restDaysRouter    from './routes/restDays.js'
 import exportRouter      from './routes/export.js'
 import starterRouter     from './routes/starter.js'
 import demoRouter        from './routes/demo.js'
+import syllabusRouter    from './routes/syllabus.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -59,6 +60,7 @@ app.use('/api/rest-days',    restDaysRouter)
 app.use('/api/export',       exportRouter)
 app.use('/api/starter',      starterRouter)
 app.use('/api/demo',         demoRouter)
+app.use('/api/syllabus',     syllabusRouter)
 
 // ── Health check ─────────────────────────────────
 app.get('/api/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOString() }))

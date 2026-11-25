@@ -8,21 +8,42 @@ const router = Router()
 const SubjectSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(50),
   color: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Invalid color code'),
+  exam_id: z.number().int().optional().nullable(),
 })
 
 /**
  * GET /api/subjects
- * Returns all active (non-archived) subjects.
+ * Returns all active (non-archived) subjects ordered by sort_order.
  */
 router.get('/', (_req, res) => {
   const db = getDb()
   const rows = db.prepare(`
-    SELECT id, name, color, archived_at
+    SELECT id, name, color, sort_order, archived_at
     FROM subjects
     WHERE archived_at IS NULL
-    ORDER BY name ASC
+    ORDER BY sort_order ASC, name ASC
   `).all()
   res.json(rows)
+})
+
+/**
+ * POST /api/subjects/reorder
+ * Reorder subjects.
+ */
+router.post('/reorder', (req, res) => {
+  const subjectIds = req.body.subject_ids as number[]
+  if (!Array.isArray(subjectIds)) {
+    return res.status(400).json({ error: 'subject_ids array required' })
+  }
+
+  const db = getDb()
+  db.transaction(() => {
+    subjectIds.forEach((id, index) => {
+      db.prepare('UPDATE subjects SET sort_order = ? WHERE id = ?').run(index, id)
+    })
+  })()
+
+  res.json({ ok: true })
 })
 
 /**
@@ -42,7 +63,12 @@ router.post('/', (req, res) => {
       VALUES (?, ?)
     `).run(parsed.data.name, parsed.data.color)
 
-    const created = db.prepare('SELECT id, name, color, archived_at FROM subjects WHERE id = ?').get(info.lastInsertRowid)
+    const created = db.prepare('SELECT id, name, color, sort_order, archived_at FROM subjects WHERE id = ?').get(info.lastInsertRowid) as { id: number }
+
+    if (parsed.data.exam_id) {
+      db.prepare('UPDATE exam_periods SET subject_id = ? WHERE id = ?').run(created.id, parsed.data.exam_id)
+    }
+
     res.status(201).json(created)
   } catch (err: unknown) {
     if (String(err).includes('UNIQUE constraint failed')) {
@@ -77,7 +103,14 @@ router.put('/:id', (req, res) => {
       return res.status(404).json({ error: 'Subject not found' })
     }
 
-    const updated = db.prepare('SELECT id, name, color, archived_at FROM subjects WHERE id = ?').get(id)
+    if (parsed.data.exam_id !== undefined) {
+      db.prepare('UPDATE exam_periods SET subject_id = NULL WHERE subject_id = ?').run(id)
+      if (parsed.data.exam_id !== null) {
+        db.prepare('UPDATE exam_periods SET subject_id = ? WHERE id = ?').run(id, parsed.data.exam_id)
+      }
+    }
+
+    const updated = db.prepare('SELECT id, name, color, sort_order, archived_at FROM subjects WHERE id = ?').get(id)
     res.json(updated)
   } catch (err: unknown) {
     if (String(err).includes('UNIQUE constraint failed')) {

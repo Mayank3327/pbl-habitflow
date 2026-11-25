@@ -98,6 +98,64 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `
+      CREATE TABLE IF NOT EXISTS modules (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        subject_id  INTEGER NOT NULL REFERENCES subjects(id),
+        title       TEXT NOT NULL,
+        sort_order  INTEGER NOT NULL DEFAULT 0,
+        target_date TEXT,
+        archived_at TEXT,
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d', 'now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS topics (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        module_id          INTEGER NOT NULL REFERENCES modules(id),
+        title              TEXT NOT NULL,
+        notes              TEXT,
+        priority           TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low', 'medium', 'high')),
+        confidence         INTEGER NOT NULL DEFAULT 3 CHECK(confidence BETWEEN 1 AND 5),
+        is_done            INTEGER NOT NULL DEFAULT 0,
+        done_at            TEXT,
+        next_revision_date TEXT,
+        revision_step      INTEGER NOT NULL DEFAULT 0,
+        sort_order         INTEGER NOT NULL DEFAULT 0,
+        archived_at        TEXT,
+        created_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d', 'now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS topic_events (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic_id           INTEGER NOT NULL REFERENCES topics(id),
+        type               TEXT NOT NULL CHECK(type IN ('done', 'undone', 'revised')),
+        date               TEXT NOT NULL,
+        confidence_at_time INTEGER,
+        topic_title        TEXT,
+        module_title       TEXT,
+        subject_name       TEXT,
+        created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS topic_resources (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+        title    TEXT NOT NULL,
+        url      TEXT NOT NULL
+      );
+
+      INSERT OR IGNORE INTO settings (key, value) VALUES ('weighted_progress', 'false');
+
+      CREATE INDEX IF NOT EXISTS idx_modules_subject ON modules(subject_id);
+      CREATE INDEX IF NOT EXISTS idx_topics_module ON topics(module_id);
+      CREATE INDEX IF NOT EXISTS idx_topics_revision ON topics(next_revision_date);
+      CREATE INDEX IF NOT EXISTS idx_topic_events_topic ON topic_events(topic_id);
+      CREATE INDEX IF NOT EXISTS idx_topic_events_date ON topic_events(date);
+      CREATE INDEX IF NOT EXISTS idx_topic_resources_topic ON topic_resources(topic_id);
+    `,
+  },
 ]
 
 export function runMigrations(database?: Database.Database) {
@@ -117,6 +175,16 @@ export function runMigrations(database?: Database.Database) {
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue
     db.transaction(() => {
+      if (m.version === 2) {
+        const subjectCols = db.prepare("PRAGMA table_info(subjects)").all() as { name: string }[]
+        if (!subjectCols.some(c => c.name === 'sort_order')) {
+          db.exec('ALTER TABLE subjects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;')
+        }
+        const examCols = db.prepare("PRAGMA table_info(exam_periods)").all() as { name: string }[]
+        if (!examCols.some(c => c.name === 'subject_id')) {
+          db.exec('ALTER TABLE exam_periods ADD COLUMN subject_id INTEGER REFERENCES subjects(id);')
+        }
+      }
       db.exec(m.sql)
       db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(m.version)
     })()
