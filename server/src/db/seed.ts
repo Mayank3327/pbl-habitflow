@@ -42,6 +42,8 @@ interface ActivityDef {
   target_value?: number
   target_unit?: string
   weekdays: number
+  start_time?: string | null
+  end_time?: string | null
   baseConsistency: number // 0.0 - 1.0
   category: 'habit' | 'study' | 'fitness' | 'night'
 }
@@ -171,24 +173,26 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
   const insertVersion = db.prepare(`
     INSERT INTO activity_versions (
       activity_id, routine_id, subject_id, name, description,
-      target_type, target_value, target_unit, weekdays, valid_from, valid_to, is_active
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      target_type, target_value, target_unit, weekdays,
+      start_time, end_time,
+      valid_from, valid_to, is_active
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
 
   // Activity definition list (approx 30 activities)
   // Weekday masks: 127 = all days, 31 = Mon-Fri (0b0011111), 21 = Mon,Wed,Fri (0b0010101), 42 = Tue,Thu,Sat (0b0101010)
   const activityDefs: ActivityDef[] = [
     // Morning Routine (0)
-    { code: 'wake_up', name: 'Wake up by 7:00 AM', routineIndex: 0, target_type: 'check', weekdays: 127, baseConsistency: 0.90, category: 'habit' },
-    { code: 'water_morning', name: 'Morning hydration & lemon water', routineIndex: 0, target_type: 'check', weekdays: 127, baseConsistency: 0.92, category: 'habit' },
+    { code: 'wake_up', name: 'Wake up by 7:00 AM', routineIndex: 0, target_type: 'check', weekdays: 127, start_time: '07:00', end_time: '07:15', baseConsistency: 0.90, category: 'habit' },
+    { code: 'water_morning', name: 'Morning hydration & lemon water', routineIndex: 0, target_type: 'check', weekdays: 127, start_time: '07:15', end_time: '07:30', baseConsistency: 0.92, category: 'habit' },
     { code: 'review_plan', name: 'Review daily lecture schedule', routineIndex: 0, target_type: 'check', weekdays: 31, baseConsistency: 0.78, category: 'habit' },
-    { code: 'healthy_breakfast', name: 'Wholesome breakfast', routineIndex: 0, target_type: 'check', weekdays: 127, baseConsistency: 0.82, category: 'habit' },
+    { code: 'healthy_breakfast', name: 'Wholesome breakfast', routineIndex: 0, target_type: 'check', weekdays: 127, start_time: '08:00', end_time: '08:30', baseConsistency: 0.82, category: 'habit' },
     { code: 'mindfulness', name: '10-minute mindfulness meditation', routineIndex: 0, target_type: 'duration', target_value: 10, target_unit: 'min', weekdays: 127, baseConsistency: 0.54, category: 'habit' },
 
     // Classes & Self-study (1)
-    { code: 'dsa_study', name: 'DSA Theory & Algorithms', routineIndex: 1, subjectIndex: 0, target_type: 'duration', target_value: 90, target_unit: 'min', weekdays: 21, baseConsistency: 0.88, category: 'study' }, // Mon, Wed, Fri
+    { code: 'dsa_study', name: 'DSA Theory & Algorithms', routineIndex: 1, subjectIndex: 0, target_type: 'duration', target_value: 90, target_unit: 'min', weekdays: 21, start_time: '09:30', end_time: '11:00', baseConsistency: 0.88, category: 'study' }, // Mon, Wed, Fri
     { code: 'db_study', name: 'Database Systems Architecture', routineIndex: 1, subjectIndex: 3, target_type: 'duration', target_value: 60, target_unit: 'min', weekdays: 10, baseConsistency: 0.76, category: 'study' }, // Tue, Thu (0b0001010 = 10)
-    { code: 'math_study', name: 'Engineering Maths Problem Set', routineIndex: 1, subjectIndex: 1, target_type: 'duration', target_value: 60, target_unit: 'min', weekdays: 21, baseConsistency: 0.62, category: 'study' }, // Mon, Wed, Fri
+    { code: 'math_study', name: 'Engineering Maths Problem Set', routineIndex: 1, subjectIndex: 1, target_type: 'duration', target_value: 60, target_unit: 'min', weekdays: 21, start_time: '14:00', end_time: '15:00', baseConsistency: 0.62, category: 'study' }, // Mon, Wed, Fri
     { code: 'physics_prep', name: 'Physics Mechanics & Lab Prep', routineIndex: 1, subjectIndex: 2, target_type: 'duration', target_value: 45, target_unit: 'min', weekdays: 8, baseConsistency: 0.68, category: 'study' }, // Thu (0b0001000 = 8)
     { code: 'tech_read', name: 'Technical Articles & Research', routineIndex: 1, target_type: 'duration', target_value: 45, target_unit: 'min', weekdays: 62, baseConsistency: 0.48, category: 'study' }, // Tue-Sat
     { code: 'eng_writing', name: 'Technical English & Report Writing', routineIndex: 1, subjectIndex: 4, target_type: 'duration', target_value: 30, target_unit: 'min', weekdays: 2, baseConsistency: 0.32, category: 'study' }, // Tue (0b0000010 = 2)
@@ -202,14 +206,14 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
     { code: 'weekly_review', name: 'Weekly Assignment Synthesis & Inbox Zero', routineIndex: 2, target_type: 'check', weekdays: 16, baseConsistency: 0.74, category: 'habit' }, // Fri
 
     // Fitness & Health (3)
-    { code: 'gym_workout', name: 'Weightlifting & Gym Workout', routineIndex: 3, target_type: 'duration', target_value: 50, target_unit: 'min', weekdays: 21, baseConsistency: 0.72, category: 'fitness' }, // Mon, Wed, Fri
+    { code: 'gym_workout', name: 'Weightlifting & Gym Workout', routineIndex: 3, target_type: 'duration', target_value: 50, target_unit: 'min', weekdays: 21, start_time: '17:30', end_time: '18:30', baseConsistency: 0.72, category: 'fitness' }, // Mon, Wed, Fri
     { code: 'hydration_goal', name: 'Drink 2.5L Water Daily', routineIndex: 3, target_type: 'count', target_value: 8, target_unit: 'glasses', weekdays: 127, baseConsistency: 0.91, category: 'fitness' },
     { code: 'daily_steps', name: '10,000 Daily Steps Target', routineIndex: 3, target_type: 'count', target_value: 10000, target_unit: 'steps', weekdays: 127, baseConsistency: 0.77, category: 'fitness' },
-    { code: 'evening_walk', name: 'Sunset walk & fresh air break', routineIndex: 3, target_type: 'duration', target_value: 30, target_unit: 'min', weekdays: 127, baseConsistency: 0.58, category: 'fitness' },
+    { code: 'evening_walk', name: 'Sunset walk & fresh air break', routineIndex: 3, target_type: 'duration', target_value: 30, target_unit: 'min', weekdays: 127, start_time: '19:00', end_time: '19:30', baseConsistency: 0.58, category: 'fitness' },
 
     // Night Routine (4)
-    { code: 'screens_off', name: 'Turn off screens 30m before sleep', routineIndex: 4, target_type: 'check', weekdays: 127, baseConsistency: 0.32, category: 'night' }, // weak
-    { code: 'pack_bag', name: 'Pack backpack & set out tomorrow clothes', routineIndex: 4, target_type: 'check', weekdays: 63, baseConsistency: 0.74, category: 'night' },
+    { code: 'screens_off', name: 'Turn off screens 30m before sleep', routineIndex: 4, target_type: 'check', weekdays: 127, start_time: '22:30', end_time: '23:00', baseConsistency: 0.32, category: 'night' }, // weak
+    { code: 'pack_bag', name: 'Pack backpack & set out tomorrow clothes', routineIndex: 4, target_type: 'check', weekdays: 63, start_time: '22:00', end_time: '22:15', baseConsistency: 0.74, category: 'night' },
     { code: 'read_fiction', name: 'Read non-academic book', routineIndex: 4, target_type: 'duration', target_value: 20, target_unit: 'min', weekdays: 127, baseConsistency: 0.44, category: 'night' },
     { code: 'sleep_hours', name: 'Sleep 7.5+ Hours', routineIndex: 4, target_type: 'duration', target_value: 450, target_unit: 'min', weekdays: 127, baseConsistency: 0.64, category: 'night' },
     { code: 'gratitude_journal', name: 'Daily reflection & 3 gratitudes', routineIndex: 4, target_type: 'check', weekdays: 127, baseConsistency: 0.87, category: 'night' },
@@ -260,6 +264,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         def.target_value ?? null,
         def.target_unit ?? null,
         def.weekdays,
+        def.start_time ?? null,
+        def.end_time ?? null,
         offsetDate(today, -90),
         null,
         1
@@ -308,6 +314,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         30,
         'min',
         21, // Mon/Wed/Fri
+        '06:30',
+        '07:00',
         offsetDate(today, -90),
         offsetDate(today, -40),
         1
@@ -323,6 +331,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         30,
         'min',
         42, // Tue/Thu/Sat
+        '06:30',
+        '07:00',
         offsetDate(today, -40),
         null,
         1
@@ -381,6 +391,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         20,
         'min',
         127,
+        null,
+        null,
         offsetDate(today, -30),
         null,
         1
@@ -429,6 +441,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         20,
         'min',
         127,
+        null,
+        null,
         offsetDate(today, -90),
         offsetDate(today, -20),
         1
@@ -444,6 +458,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         20,
         'min',
         127,
+        null,
+        null,
         offsetDate(today, -20),
         null,
         0 // Inactive
@@ -503,6 +519,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         60,
         'min',
         21, // Mon, Wed, Fri
+        null,
+        null,
         offsetDate(today, -90),
         null,
         1
@@ -546,6 +564,8 @@ export function seedDatabase(db: Database.Database, options: SeedOptions = {}) {
         90,
         'min',
         10, // Tue, Thu
+        null,
+        null,
         offsetDate(today, -90),
         null,
         1

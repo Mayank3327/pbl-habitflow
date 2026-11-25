@@ -1,9 +1,11 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { DaySummary, DayItem, Routine } from '../types/api'
 import { formatDate, pctStr, STATUS_STYLES } from '../lib/utils'
 import { getRoutineIcon } from '../lib/icons'
+import { useNow } from '../hooks/useNow'
+import { getTimeState } from '../lib/timeState'
 import { DurationModal } from '../components/today/DurationModal'
 import { SkipModal } from '../components/today/SkipModal'
 import { RestDayModal } from '../components/today/RestDayModal'
@@ -56,8 +58,14 @@ export default function TodayPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
-  const systemToday = useMemo(() => getTodayString(), [])
-  const [selectedDate, setSelectedDate] = useState<string>(systemToday)
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayString())
+
+  const handleMidnight = useCallback((newToday: string) => {
+    setSelectedDate((prev) => (prev === getTodayString() ? newToday : prev))
+    queryClient.invalidateQueries({ queryKey: ['day-log'] })
+  }, [queryClient])
+
+  const { now, systemToday, mockTime } = useNow(handleMidnight)
 
   // Modals state
   const [durationItem, setDurationItem] = useState<DayItem | null>(null)
@@ -294,6 +302,29 @@ export default function TodayPage() {
         </div>
       )}
 
+      {/* ── Mock Time Preview Banner (if active) ── */}
+      {mockTime && (
+        <div className="flex items-center justify-between p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+          <div className="flex items-center gap-2">
+            <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>
+              <strong>Preview time active:</strong> {mockTime} (simulated local time)
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              const url = new URL(window.location.href)
+              url.searchParams.delete('mockTime')
+              window.history.replaceState({}, '', url.toString())
+              window.location.reload()
+            }}
+            className="text-amber-900 underline hover:no-underline font-medium ml-2"
+          >
+            Reset to real time
+          </button>
+        </div>
+      )}
+
       {/* ── Grouped Activities List ── */}
       {isLoading ? (
         <div className="space-y-4">
@@ -342,10 +373,22 @@ export default function TodayPage() {
                     const isMissed = status === 'missed'
                     const isPending = status === 'pending'
 
+                    const timeState = getTimeState({
+                      now,
+                      rowDate: selectedDate,
+                      startTime: item.start_time,
+                      endTime: item.end_time,
+                      status: item.status,
+                      today: systemToday,
+                    })
+                    const isTimed = timeState.phase !== 'none'
+
                     return (
                       <div
                         key={item.activity_id}
                         className={`p-3 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isTimed ? 'relative pl-5 sm:pl-5' : ''
+                        } ${
                           isCompleted
                             ? 'bg-violet-50/40 border-violet-200'
                             : isSkipped
@@ -355,6 +398,36 @@ export default function TodayPage() {
                             : 'bg-white border-surface-border'
                         }`}
                       >
+                        {/* Slim 4px Vertical Progress Bar (Timed activities only) */}
+                        {isTimed && (
+                          <div
+                            role="progressbar"
+                            aria-valuenow={Math.round(timeState.progress * 100)}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={`Time elapsed for ${item.name}, ${Math.round(timeState.progress * 100)} percent`}
+                            className="absolute left-2 top-[15%] bottom-[15%] w-[4px] rounded-full bg-[#ECEAF3] overflow-hidden pointer-events-none"
+                          >
+                            <div
+                              className={`absolute left-0 right-0 bottom-0 rounded-full transition-all duration-500 ease-out motion-reduce:transition-none ${
+                                timeState.phase === 'overdue'
+                                  ? 'bg-amber-500'
+                                  : timeState.phase === 'completed'
+                                  ? 'bg-violet-600'
+                                  : timeState.phase === 'ended'
+                                  ? 'bg-gray-300'
+                                  : 'bg-violet-600'
+                              }`}
+                              style={{ height: `${Math.round(timeState.progress * 100)}%` }}
+                            />
+                            {timeState.phase === 'in_progress' && timeState.progress > 0 && timeState.progress < 1 && (
+                              <div
+                                className="absolute left-0 right-0 h-[2px] bg-violet-300 rounded-full animate-pulse motion-reduce:animate-none"
+                                style={{ bottom: `calc(${Math.round(timeState.progress * 100)}% - 1px)` }}
+                              />
+                            )}
+                          </div>
+                        )}
                         {/* Activity details */}
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -396,6 +469,35 @@ export default function TodayPage() {
                                 </>
                               )}
                             </span>
+
+                            {/* Time Window & Quiet Live State Label */}
+                            {isTimed && (
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-medium bg-surface-bg text-ink-muted border border-surface-border">
+                                <Clock className="w-3 h-3 text-ink-muted shrink-0" />
+                                <span>{item.start_time} to {item.end_time}</span>
+                                {timeState.label && (
+                                  <>
+                                    <span className="text-ink-faint">•</span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 ${
+                                        timeState.phase === 'overdue'
+                                          ? 'text-amber-700 font-semibold'
+                                          : timeState.phase === 'in_progress'
+                                          ? 'text-violet-700 font-semibold'
+                                          : timeState.phase === 'completed'
+                                          ? 'text-violet-600 font-medium'
+                                          : 'text-ink-muted'
+                                      }`}
+                                    >
+                                      {timeState.phase === 'in_progress' && (
+                                        <span className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-ping motion-reduce:animate-none" />
+                                      )}
+                                      {timeState.label}
+                                    </span>
+                                  </>
+                                )}
+                              </span>
+                            )}
 
                             {/* Status Chip */}
                             <span

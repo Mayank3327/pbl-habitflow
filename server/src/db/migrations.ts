@@ -156,6 +156,12 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_topic_resources_topic ON topic_resources(topic_id);
     `,
   },
+  {
+    version: 3,
+    sql: `
+      -- Live Time-Based Activity Indicators
+    `,
+  },
 ]
 
 export function runMigrations(database?: Database.Database) {
@@ -189,5 +195,18 @@ export function runMigrations(database?: Database.Database) {
       db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(m.version)
     })()
     console.log(`Applied migration v${m.version}`)
+  }
+
+  // Always verify activity_versions columns exist
+  const avCols = db.prepare("PRAGMA table_info(activity_versions)").all() as { name: string }[]
+  if (avCols.length > 0) {
+    if (!avCols.some(c => c.name === 'start_time')) {
+      db.exec('ALTER TABLE activity_versions ADD COLUMN start_time TEXT;')
+      console.log('Added start_time column to activity_versions')
+    }
+    if (!avCols.some(c => c.name === 'end_time')) {
+      db.exec('ALTER TABLE activity_versions ADD COLUMN end_time TEXT;')
+      console.log('Added end_time column to activity_versions')
+    }
   }
 }

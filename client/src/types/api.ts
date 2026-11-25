@@ -32,6 +32,8 @@ export interface Activity {
   target_value: number | null
   target_unit: string | null
   weekdays: number  // bitmask: bit0=Mon,...,bit6=Sun
+  start_time: string | null
+  end_time: string | null
   is_active: boolean
   archived_at: string | null
   current_version_id: number
@@ -51,6 +53,8 @@ export interface ActivityVersion {
   target_value: number | null
   target_unit: string | null
   weekdays: number
+  start_time: string | null
+  end_time: string | null
   valid_from: string
   valid_to: string | null
 }
@@ -81,6 +85,8 @@ export interface DayItem {
   target_type: TargetType
   target_value: number | null
   target_unit: string | null
+  start_time: string | null
+  end_time: string | null
   status: LogStatus | 'pending'
   minutes_actual: number | null
   note: string | null

@@ -106,16 +106,22 @@ router.post('/import', (req, res) => {
         const stmt = db.prepare(`
           INSERT INTO activity_versions (
             id, activity_id, routine_id, subject_id, name, description,
-            target_type, target_value, target_unit, weekdays, valid_from, valid_to, is_active
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            target_type, target_value, target_unit, weekdays,
+            start_time, end_time,
+            valid_from, valid_to, is_active
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         activity_versions.forEach((av: {
           id: number; activity_id: number; routine_id: number; subject_id: number | null;
           name: string; description: string | null; target_type: string; target_value: number | null;
-          target_unit: string | null; weekdays: number; valid_from: string; valid_to: string | null; is_active: number
+          target_unit: string | null; weekdays: number;
+          start_time?: string | null; end_time?: string | null;
+          valid_from: string; valid_to: string | null; is_active: number
         }) => stmt.run(
           av.id, av.activity_id, av.routine_id, av.subject_id, av.name, av.description,
-          av.target_type, av.target_value, av.target_unit, av.weekdays, av.valid_from, av.valid_to, av.is_active
+          av.target_type, av.target_value, av.target_unit, av.weekdays,
+          av.start_time ?? null, av.end_time ?? null,
+          av.valid_from, av.valid_to, av.is_active
         ))
       }
 

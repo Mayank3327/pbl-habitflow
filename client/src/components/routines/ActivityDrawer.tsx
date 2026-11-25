@@ -20,6 +20,8 @@ interface ActivityDrawerProps {
     target_value?: number | null
     target_unit?: string | null
     weekdays: number
+    start_time?: string | null
+    end_time?: string | null
   }) => Promise<void>
 }
 
@@ -40,6 +42,8 @@ export function ActivityDrawer({
   const [targetValue, setTargetValue] = useState<number | ''>('')
   const [targetUnit, setTargetUnit] = useState('')
   const [weekdays, setWeekdays] = useState<number>(127) // All 7 days default
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -53,6 +57,8 @@ export function ActivityDrawer({
       setTargetValue(initialData.target_value ?? '')
       setTargetUnit(initialData.target_unit ?? '')
       setWeekdays(initialData.weekdays)
+      setStartTime(initialData.start_time || '')
+      setEndTime(initialData.end_time || '')
     } else {
       setName('')
       setDescription('')
@@ -62,6 +68,8 @@ export function ActivityDrawer({
       setTargetValue('')
       setTargetUnit('')
       setWeekdays(127)
+      setStartTime('')
+      setEndTime('')
     }
     setError(null)
   }, [initialData, defaultRoutineId, routines, open])
@@ -81,6 +89,17 @@ export function ActivityDrawer({
       return
     }
 
+    const hasStart = !!startTime.trim()
+    const hasEnd = !!endTime.trim()
+    if ((hasStart && !hasEnd) || (!hasStart && hasEnd)) {
+      setError('Please provide both start and end times, or leave both empty')
+      return
+    }
+    if (hasStart && hasEnd && endTime <= startTime) {
+      setError('End time must be after start time')
+      return
+    }
+
     setSubmitting(true)
     setError(null)
 
@@ -94,6 +113,8 @@ export function ActivityDrawer({
         target_value: targetValue === '' ? null : Number(targetValue),
         target_unit: targetType === 'duration' ? (targetUnit.trim() || 'min') : (targetUnit.trim() || null),
         weekdays,
+        start_time: hasStart ? startTime.trim() : null,
+        end_time: hasEnd ? endTime.trim() : null,
       })
       onClose()
     } catch (err: unknown) {
@@ -306,6 +327,59 @@ export function ActivityDrawer({
               )
             })}
           </div>
+        </div>
+
+        {/* Scheduled Time Window */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="label mb-0 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-ink-muted" />
+              Scheduled Time Window
+            </label>
+            {(startTime || endTime) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartTime('')
+                  setEndTime('')
+                  setError(null)
+                }}
+                className="text-xs text-violet-600 hover:text-violet-700 hover:underline font-medium"
+              >
+                Clear times
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-ink-muted mb-1 block">Start time</label>
+              <input
+                type="time"
+                className="input py-1.5 text-sm"
+                value={startTime}
+                onChange={(e) => {
+                  setStartTime(e.target.value)
+                  setError(null)
+                }}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-ink-muted mb-1 block">End time</label>
+              <input
+                type="time"
+                className="input py-1.5 text-sm"
+                value={endTime}
+                onChange={(e) => {
+                  setEndTime(e.target.value)
+                  setError(null)
+                }}
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-ink-muted mt-1.5">
+            Optional. Shows a live progress bar on the Today page. Changes apply from today.
+          </p>
         </div>
 
         {/* Historical Accuracy Notice */}
