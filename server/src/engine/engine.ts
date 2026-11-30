@@ -27,6 +27,8 @@ export interface RawVersion {
   target_value:          number | null
   target_unit:           string | null
   weekdays:              number   // bitmask: bit0=Mon … bit6=Sun
+  start_time?:           string | null
+  end_time?:             string | null
   valid_from:            string   // YYYY-MM-DD
   valid_to:              string | null
   activity_archived_at:  string | null
@@ -59,6 +61,8 @@ export interface DayItem {
   target_type:   TargetType
   target_value:  number | null
   target_unit:   string | null
+  start_time:    string | null
+  end_time:      string | null
   status:        LogStatus | 'pending'
   minutes_actual: number | null
   note:           string | null
@@ -134,6 +138,13 @@ export function* dateRange(from: string, to: string): Generator<string> {
     yield localDateStr(cur)
     cur.setDate(cur.getDate() + 1)
   }
+}
+
+/** Offset a YYYY-MM-DD date by daysOffset (+/-) in local calendar days */
+export function offsetDate(baseDate: string, daysOffset: number): string {
+  const [y, m, d] = baseDate.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + daysOffset)
+  return localDateStr(dt)
 }
 
 // ─────────────────────── buildDaySummaries ───────────────────────────────────
@@ -321,6 +332,8 @@ function makeItem(
     target_type:   v.target_type as TargetType,
     target_value:  v.target_value,
     target_unit:   v.target_unit,
+    start_time:    v.start_time ?? null,
+    end_time:      v.end_time ?? null,
     status,
     minutes_actual: minutesActual,
     note,

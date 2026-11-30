@@ -1,173 +1,242 @@
-# ⚡ HabitFlow — Student Habit & Routine Tracker
+# HabitFlow — Student Habit & Routine Tracker
 
-**HabitFlow** is a habit and routine tracking web application designed specifically for college students. It is engineered as a single-user local application (no registration, passwords, or cloud auth required) with a clean, premium light-theme interface.
+> A polished, offline-first habit and academic routine tracker engineered specifically for college students. Runs locally for a single student with zero login friction. Every metric, streak, percentage, and chart on screen is calculated dynamically in memory from stored SQLite data — nothing is hardcoded.
 
-Every metric, percentage, streak, and heatmap cell on screen is **dynamically calculated in real time from SQLite data** using a single pure calculation engine — zero hardcoded numbers.
+---
+
+## 🌟 Key Highlights
+
+- **Single Source of Truth Calculation Engine:** Dashboard, GitHub-style heatmaps, streaks, and analytics all call the unified `buildDaySummaries()` engine, ensuring metrics never disagree.
+- **Historical Accuracy & Versioned Snapshots:** Editing or archiving routines, activities, or subjects applies strictly from today forward. Past logs, historical streaks, and yearly heatmaps remain 100% immutable.
+- **Subjects & Syllabus Tracker:**
+  - Full academic hierarchy: **Subject $\to$ Modules $\to$ Topics** with checkboxes, notes, priorities, and 1–5 star confidence ratings.
+  - **Spaced Repetition Reminders:** Automatically schedules reviews at 1, 3, 7, and 21 days with a prioritized "Revise today" queue.
+  - **Exam Readiness Forecasting:** Compares required topic completion pace against real 14-day study velocity to output live readiness status ("On track", "Slightly behind", "Behind").
+  - **Bulk Import & Topic Resources:** Paste multi-line syllabi in one click and link YouTube lectures or PDF notes.
+- **Live Time-Based Activity Indicators (Today Page):**
+  - Optional scheduled time windows (`start_time` and `end_time` in 24-hour `HH:mm`).
+  - Slim 4px vertical progress indicator inside the row card that fills live from bottom to top as scheduled time passes.
+  - State-specific tones (primary violet, calmer solid violet on completed, soft amber on overdue, muted grey on skipped/missed).
+  - Time labels and live countdowns (e.g. `Starts in 45 min`, `In progress • 20 min left`, `Completed`, `Overdue`).
+  - Accessible `role="progressbar"` with ARIA attributes and `@media (prefers-reduced-motion)` support.
+  - URL preview support: `?mockTime=HH:mm` simulates any time of day with a dismissible banner.
+- **Student-Tailored Controls:**
+  - **Daily Tracking:** Fast checkbox, count targets, or duration targets with actual minutes confirmed.
+  - **Exam Periods:** Visualized directly on the yearly heatmap with countdown badges and academic crunch analytics.
+  - **Break Mode:** Protect your streak across vacations, campus festivals, or illnesses in a single action.
+  - **Weekly Study Target:** Visual progress bar against a customizable weekly study goal (default 15 hours).
+  - **Data Portability:** Full JSON backup export and import, plus typed `RESET` demo data generator.
+  - **Realistic 90-Day Demo Dataset:** Deterministic seed generator powered by Mulberry32 PRNG.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** React 18, Vite, TypeScript, Tailwind CSS, React Router v6, TanStack Query v5, Recharts, Framer Motion, date-fns, lucide-react
-- **Backend:** Node.js, Express, TypeScript, `better-sqlite3` (SQLite file database with WAL mode), Zod
-- **Testing:** Vitest (61 unit & integration tests)
-- **Local Date Model:** All calendar dates are stored and manipulated as local `YYYY-MM-DD` text strings, eliminating UTC timezone shifting.
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, Vite, TypeScript, Tailwind CSS, React Router v6, TanStack Query v5, Recharts, Framer Motion, date-fns, lucide-react |
+| **Backend** | Node.js (v18+), Express, TypeScript, `better-sqlite3` (SQLite with WAL mode), Zod |
+| **Testing** | Vitest (95 unit and integration tests covering calculation engine, streaks, seed determinism, activity versioning, syllabus event sourcing, and time state math) |
+| **Design** | Clean light surface palette (`#FAFAFC`), rounded cards (12–16px), violet accents (`#7C3AED`), status badges, zero-day rose alerts, full keyboard focus rings, reduced-motion compliance |
 
 ---
 
-## 🚀 Quick Start
+## 📐 Business Rules & Calculation Engine
 
-### 1. Prerequisites
-- **Node.js** v18+ (tested on Node v20 & v24)
-- **npm** v9+
+1. **Statuses:**
+   - `Completed`: Habit was achieved.
+   - `Skipped`: Excused absence with optional note (deliberate, e.g. sick, traveling, symposium). **Excluded from completion % calculation and does not break streaks.**
+   - `Missed`: Scheduled habit was not completed.
+   - `Pending`: No log record on **today** (in progress).
+2. **Auto-Missed Without a Scheduler:**
+   - A scheduled habit on any **past** date with no record automatically resolves to `Missed` upon read.
+   - Today with no record resolves to `Pending`.
+3. **Daily Completion Percentage Formula:**
+   $$\text{Daily Completion \%} = \frac{\text{completed}}{\text{completed} + \text{missed}}$$
+   *(Skipped items are excluded. For today, pending items are included in the denominator as incomplete progress).*
+4. **Rest Day vs. Zero Day:**
+   - **Rest Day:** Declared break/rest day, OR nothing scheduled, OR every scheduled habit was excused/skipped. *(Rendered in neutral grey `#E5E7EB`).*
+   - **Zero Day:** Habits were scheduled, but zero were completed. *(Rendered in soft rose `#FFE4E6` with a rose border).*
+5. **Streak Rules:**
+   - A day is **Good** if its completion % is $\ge$ streak threshold (configurable 40%–100%, default 60%).
+   - A good day **extends** the streak.
+   - An active day below the threshold **breaks** the streak.
+   - A rest day **skips** harmlessly (neither extends nor breaks).
+   - Today in progress and below the threshold **does not break** the current streak yet.
+6. **Immutable Historical Accuracy:**
+   - Activities have a permanent ID. Configuration details live in `activity_versions`.
+   - Editing an activity closes the current version (`valid_to = today`) and creates a new version starting today (`valid_from = today`).
+   - Archiving is a soft delete (`archived_at = today`). History remains intact forever.
+   - Logs store immutable snapshots of names, routine names, and subject tags at the moment of logging.
+   - Syllabus actions write to `topic_events` to preserve history regardless of topic edits or reorders.
 
-### 2. Install Dependencies
+---
+
+## 🚀 Quick Start Guide
+
+### Prerequisites
+- **Node.js** v18 or higher (tested on Node v20 & v24)
+- **npm** v9 or higher
+
+### 1. Installation
 ```bash
-# In the root directory:
+# Clone the repository
+git clone https://github.com/your-username/habitflow.git
+cd habitflow
+
+# Install root, client, and server dependencies
 npm install
 cd server && npm install
 cd ../client && npm install
 cd ..
 ```
 
-### 3. Development Mode
-Run both frontend and backend concurrently with hot reloading:
+### 2. Development Mode (Hot Reload)
+Start the frontend and backend concurrently:
 ```bash
 npm run dev
 ```
-- Frontend: `http://localhost:5173`
-- Backend API: `http://localhost:3001` (proxied via Vite)
+- **Frontend:** `http://localhost:5173`
+- **Backend API:** `http://localhost:3001/api`
 
-### 4. Single-Port Production Build
-Compile the client into `server/public/` and run the entire full-stack app on a single port:
+### 3. Production Build & Single-Port Serving
+Build the complete application and serve everything on port 3001:
 ```bash
 npm run build
 npm start
 ```
-- Open: `http://localhost:3001`
+- Open `http://localhost:3001` in your browser.
+- Serves the compiled production React client and REST API from a single Express server.
 
-### 5. Running Tests
-Run the Vitest test suite covering the calculation engine, versioned edits, logging, and seed datasets:
+### 4. Running Automated Tests
+Run the comprehensive Vitest test suite (**95 tests**):
 ```bash
 npm test
-# Or from server directory:
+```
+Or directly inside `server`:
+```bash
 cd server && npx vitest run
 ```
-*Current test suite: **61/61 passing**.*
 
----
-
-## 🧠 Core Features & Architecture
-
-### 1. Unified Calculation Engine (`server/src/engine/engine.ts`)
-All dashboards, streaks, heatmaps, and analytics derive from a single pure function:
-```ts
-buildDaySummaries(from, to, input): DaySummary[]
-```
-- **Statuses:** `Completed`, `Skipped` (excused, deliberate), `Missed`, and `Pending` (no record on today).
-- **Auto-Missed Rule:** Unrecorded scheduled habits on past dates count as `Missed` at read time without needing a cron job or background scheduler.
-- **Daily Completion Formula:**
-  $$\text{Completion \%} = \frac{\text{Completed}}{\text{Completed} + \text{Missed}}$$
-  *Skipped items are excused and excluded from the denominator. On today, pending items count toward the denominator as progress-so-far.*
-- **Rest Day vs Zero Day (Strictly Differentiated):**
-  - **Rest Day:** Declared break/vacation, OR zero scheduled habits, OR every scheduled habit skipped. Visualized as **Neutral Grey (`#E5E7EB`)**. Skips streak checks without breaking momentum.
-  - **Zero Day:** Habits were scheduled, but 0 were completed. Visualized as **Soft Rose (`#FFE4E6`)**.
-- **Good Day:** A day with completion rate at or above the streak threshold (default: 60%).
-- **Streaks:** Good days extend the streak, rest days skip safely, and active days below threshold break it. Today in-progress never breaks a streak early.
-
-### 2. Historical Accuracy & Dated Versions
-Edits to habit names, targets, weekdays, subjects, or routines never alter past records:
-- **`activity_versions`:** Stores dated records with `valid_from` and `valid_to`. Editing closes the existing version (`valid_to = today`) and creates a new one (`valid_from = today`).
-- **`logs`:** Stores permanent immutable snapshots of `activity_name`, `routine_name`, `subject_name`, and actual minutes studied.
-- **Soft Deletion:** Archiving sets `archived_at = today`. All past streak records, heatmaps, and consistency metrics remain intact.
-
-### 3. Student Extras & Features
-- **Routines:** Grouped workflows (Morning, Classes & Self-study, Assignments & Revision, Fitness & Health, Night Routine).
-- **Subject Tags:** Color-coded academic tags (DSA, Maths, Physics, Database Systems, English).
-- **Study Duration Confirmation:** Completing a study habit prompts the student to confirm or adjust actual minutes studied with quick +15/30/45/60/90m buttons.
-- **Exam Periods:** Schedule midterms or finals to display badges, countdowns, and workload comparisons.
-- **Break Mode:** Protect streaks across multi-day vacations or illness in one action.
-- **JSON Backup Export & Import:** Full database portability.
-- **Student Starter Pack:** Pre-populates starter routines if the database is fresh.
-
----
-
-## 📊 Pre-Seeded Realistic Demo Dataset
-
-A deterministic 90-day demo dataset (seeded with Mulberry32 PRNG) is included covering a 3rd-semester college student (**Alex Chen**):
-- **5 active routines + 1 archived routine** with 25 days of preserved history.
-- **32 activities** across 5 subjects.
-- **Realistic Timeline Arc:**
-  - Slow first 2 weeks with varied completion and rest days
-  - Steady build-up leading to an **all-time longest streak of 22 days**
-  - Mid-semester exam crunch with heavy study hours (>21h/week) and lower fitness
-  - 4-day campus festival break declared as rest days
-  - Assignment deadline crunch and recovery week
-  - End-semester preparation stretch maintaining a **current streak of 9 days**
-- **Heatmap Diversity:** Demonstrates Rest (0), Zero Day (1), and all four violet levels (2, 3, 4, 5).
-
-To re-seed the demo database at any time:
+### 5. Seeding the Demo Data
+The repository includes a deterministic 90-day college student dataset covering routines, academic subjects (DSA, Maths, Physics, Database Systems, English), midterms, festival breaks, and timed habits:
 ```bash
-cd server && npx tsx src/db/seed.ts
-# Or in the app: Go to Settings -> Reset Demo Data -> type RESET -> Confirm
+cd server
+npx tsx src/db/seed.ts
+```
+*(You can also reset demo data anytime from the **Settings** page by typing `RESET`).*
+
+---
+
+## 📁 Project Architecture
+
+```
+pbl/
+├── DOCUMENTATION.md             # Comprehensive full application documentation
+├── readme.md                    # Project README and quick reference
+├── package.json                 # Root script coordinator
+├── client/                      # React 18 + Vite + TypeScript frontend
+│   ├── vite.config.ts           # Proxies /api -> :3001, builds to server/public
+│   ├── tailwind.config.js       # Design tokens, violet brand palette, custom radii
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── layout/AppLayout.tsx     # Desktop sidebar + mobile tab navigation
+│   │   │   ├── heatmap/Heatmap.tsx      # 52-week GitHub-style matrix + hover tooltips
+│   │   │   ├── today/                   # DurationModal, SkipModal, RestDayModal, TopicPrompt
+│   │   │   ├── routines/                # RoutineModal, ActivityDrawer, SubjectModal
+│   │   │   ├── subjects/                # ModuleCard, TopicItem, BulkAddModal, RevisionQueue
+│   │   │   ├── settings/                # ExamPeriodModal, BreakModeModal, ResetModal
+│   │   │   └── ui/                      # Modal, Drawer, Toast, EmptyState, Skeleton
+│   │   ├── hooks/
+│   │   │   └── useNow.ts                # Shared 30s timer, visibility change, midnight rollover
+│   │   ├── pages/
+│   │   │   ├── DashboardPage.tsx        # Greeting, stats cards, syllabus widget, study progress
+│   │   │   ├── TodayPage.tsx            # Date strip, grouped habits, live progress bars, complete/skip
+│   │   │   ├── RoutinesPage.tsx         # Versioned management, weekday pills, subjects, time windows
+│   │   │   ├── SubjectsPage.tsx         # Syllabus tree, modules, revision reminders, exam readiness
+│   │   │   ├── SubjectDetailPage.tsx    # Subject progress ring, module breakdown, weakest topics
+│   │   │   ├── ConsistencyPage.tsx      # Yearly heatmap, day detail panel, past streaks
+│   │   │   ├── AnalyticsPage.tsx        # Range switcher, Recharts trends, syllabus analytics
+│   │   │   └── SettingsPage.tsx         # Threshold slider, break mode, JSON backup/restore
+│   │   ├── lib/                         # api client, icons helper, date utils, timeState logic
+│   │   └── types/api.ts                 # Type definitions mirroring backend schemas
+│   └── public/
+└── server/                      # Node.js + Express + TypeScript backend
+    ├── src/
+    │   ├── engine/
+    │   │   ├── engine.ts                # Pure functional calculation engine
+    │   │   ├── engine.test.ts           # 45 engine unit tests
+    │   │   ├── timeState.ts             # Pure time-state indicator logic
+    │   │   ├── timeState.test.ts        # 16 time-state unit and versioning tests
+    │   │   ├── syllabusEngine.ts        # Spaced repetition, exam readiness & syllabus progress
+    │   │   └── syllabusEngine.test.ts   # 13 syllabus engine tests
+    │   ├── db/
+    │   │   ├── database.ts              # SQLite singleton with WAL mode
+    │   │   ├── migrations.ts            # Schema migrations (v1: habits, v2: syllabus, v3: time)
+    │   │   ├── queries.ts               # Database query layer
+    │   │   ├── seed.ts                  # Mulberry32 deterministic 90-day seed script
+    │   │   └── seed.test.ts             # 13 seed requirement validation tests
+    │   ├── routes/                      # Zod-validated REST endpoints
+    │   │   ├── dashboard.ts             # Dashboard aggregation
+    │   │   ├── today.ts & logs.ts       # Daily tracking and logs
+    │   │   ├── routines.ts              # Routines CRUD & reordering
+    │   │   ├── activities.ts            # Versioned edits, time windows, active toggle
+    │   │   ├── subjects.ts              # Subject management
+    │   │   ├── syllabus.ts              # Modules, topics, bulk paste, revision queue, readiness
+    │   │   ├── heatmap.ts               # Full year & semester heatmaps
+    │   │   ├── streaks.ts               # All-time streak scan
+    │   │   ├── analytics.ts             # Academic & syllabus statistics
+    │   │   ├── examPeriods.ts           # Exam periods schedule
+    │   │   ├── restDays.ts              # Rest days & break mode
+    │   │   ├── export.ts                # JSON backup export and import
+    │   │   ├── demo.ts                  # Typed demo reset
+    │   │   └── starter.ts               # Student starter pack
+    │   └── index.ts                     # Express app setup and static single-port hosting
+    └── vitest.config.ts
 ```
 
 ---
 
-## 🎙️ 3-Minute Demo & Presentation Script
+## 🎤 Demo Script for Presentation / Evaluation
 
-Use this walkthrough when presenting HabitFlow to evaluators or professors:
+*(Use this step-by-step walkthrough to present HabitFlow in 3–5 minutes).*
 
-### 1. Introduction (30 seconds)
-> *"Hello! This is **HabitFlow**, a routine and habit tracking web app engineered for college students. Unlike generic habit apps, HabitFlow accounts for the reality of college life: exam crunches, rest days, and study duration tracking. It runs locally for a single student — no sign-up or login required — with every statistic calculated dynamically from SQLite."*
+### 1. Introduction (30s)
+> *"Good morning! This is **HabitFlow**, a personal habit, routine, and syllabus tracker specifically designed for college students. Unlike generic habit apps that require cloud logins or use fake numbers, HabitFlow runs locally on SQLite, requires zero login, and **calculates every number, streak, percentage, and chart dynamically in-memory from stored records**. It guarantees 100% historical accuracy: editing habits today never rewrites your past streak history."*
 
-### 2. Dashboard & Daily Tracking (60 seconds)
-> 1. Open `http://localhost:5173/dashboard`.
-> 2. Point out the **4 Stat Cards**: Today's completion ring, **Current Streak of 9 days**, **Record Streak of 22 days**, and **30-Day Consistency**.
-> 3. Show the **Weekly Study Goal** progress bar (e.g. 12.0h / 15h goal) and the **Exam Countdown** for End-Semester Finals.
-> 4. Click on an uncompleted study habit (e.g., *"DSA Theory & Algorithms"*):
->    - Show the **Study Time Confirmation Modal**.
->    - Adjust minutes to 90m and click *Mark Completed*.
->    - Watch the progress ring animate and the toast notification trigger.
+### 2. Dashboard & Live Time Indicators (45s)
+> *"Starting on the **Dashboard**:
+> - We see our personalized greeting for **Alex Chen**, a 3rd-semester student.
+> - **Four Core Stat Cards:** Today's completion ring, our current **9-day streak**, our record **22-day streak**, and our **30-day consistency rate** (~76%).
+> - **Syllabus Widget:** Highlights overall syllabus completion, today's spaced repetition revision queue, and exam readiness.
+> - **Today Page Live Indicators:** Stepping into the **Today** page, notice that scheduled activities show a slim 4px vertical progress bar filling live as scheduled time elapses, with badges like 'Starts in 45 min' or 'In progress • 20 min left'. We can test any time of day by simply adding `?mockTime=10:15` to the URL."*
 
-### 3. Today View & Historical Accuracy (45 seconds)
-> 1. Click **Today** in the sidebar (`/today`).
-> 2. Use the date arrows (`<` and `>`) to step backward into past days:
->    - Notice that past days are editable, while clicking to tomorrow displays the **Future Date (Read-Only)** banner.
-> 3. Navigate to **Routines** (`/routines`):
->    - Select a habit and click **Edit**.
->    - Point out the banner: *"Changes apply from today. Past records are not changed."*
->    - Explain the **dated versions table** (`activity_versions`) and how history remains immutable even when habits or routines are renamed, rescheduled, or archived.
+### 3. Subjects & Syllabus Tracker (45s)
+> *"In the **Subjects** section:
+> - Students track complete course syllabi structured into **Subjects $\to$ Modules $\to$ Topics**.
+> - Each topic has confidence ratings from 1 to 5 stars, priority tags, and attached resources like YouTube tutorials or lecture PDFs.
+> - Students can paste an entire syllabus at once using the **Bulk Paste** feature.
+> - When a topic is completed, HabitFlow automatically schedules **spaced repetition revisions at 1, 3, 7, and 21 days**, placing due topics into a 'Revise today' queue with weakest confidence first."*
 
-### 4. GitHub-Style Heatmap & Analytics (45 seconds)
-> 1. Navigate to **Consistency** (`/consistency`):
->    - Showcase the **52-week calendar heatmap**.
->    - Point out the visual difference between **neutral grey Rest Days** (like the 4-day festival break) and **soft rose Zero Days**.
->    - Hover over cells to show tooltips, and click any square to open the **Day Detail Panel**.
-> 2. Navigate to **Analytics** (`/analytics`):
->    - Switch between **30 Days**, **90 Days**, and **Semester**.
->    - Show the **Exam Period vs Normal Weeks** comparison card demonstrating study hours spiking during exams.
->    - Show the **Study Hours by Subject** chart (DSA, Maths, Physics, Database Systems, English).
-> 3. End on **Settings** (`/settings`):
->    - Demonstrate the **Streak Threshold Slider** (40%–100%), **Break Mode**, and **JSON Backup Export**.
+### 4. Exam Readiness & Yearly Heatmap (45s)
+> *"On the **Exam Readiness** view:
+> - HabitFlow calculates whether the student is 'On track' or 'Behind' by comparing the required daily topic pace against their actual 14-day completion velocity.
+> - On the **Consistency** page, our **52-week GitHub heatmap** displays rest days in grey, zero days in soft rose, exam periods in amber, and four violet intensity levels.
+> - Clicking any square opens the **Day Detail Panel** showing the exact habit log recorded on that date."*
+
+### 5. Settings, Break Mode & Data Portability (30s)
+> *"In **Settings**:
+> - Students can adjust the **Streak Threshold** slider (40% to 100%), change their weekly study goal, or configure semester dates.
+> - **Break Mode:** Allows students to mark a date range as rest days in one click to protect their streak during vacation or illness.
+> - **Backup & Portability:** One-click **Export JSON Backup** downloads the full database.
+> - Everything is responsive, accessible, and all **95 automated tests** pass cleanly."*
 
 ---
 
-## 🧪 Automated Testing
-
-Run the test suite with:
-```bash
-npm test
-```
-
-Test coverage includes:
-- `engine.test.ts` (45 tests): verifies auto-missed rules, percentage denominators, all 6 heatmap levels, threshold boundaries, and streak calculations.
-- `seed.test.ts` (8 tests): validates PRNG determinism, streak bounds (6–12 current, 15–25 longest), consistency (60–75%), and historical demo presence.
-- `routines_activities.test.ts` (2 tests): proves versioned edits and soft-deletes preserve past records.
-- `logs_restdays.test.ts` (4 tests): verifies daily log upserts, resets, and break mode date ranges.
-- `analytics_settings.test.ts` (2 tests): verifies exam period soft-deletes and JSON export/import data restoration.
+## 📖 Complete Documentation
+For an in-depth dive into the architecture, mathematical formulas, data models, and API reference, see [DOCUMENTATION.md](file:///c:/Users/Nithin%20N/Documents/GitHub/pbl/DOCUMENTATION.md).
 
 ---
 
-## 📄 License
-MIT License. Built for student productivity.
+## 📜 License
+MIT License. Built for students who value consistency, academic momentum, and privacy.

@@ -32,6 +32,8 @@ export interface Activity {
   target_value: number | null
   target_unit: string | null
   weekdays: number  // bitmask: bit0=Mon,...,bit6=Sun
+  start_time: string | null
+  end_time: string | null
   is_active: boolean
   archived_at: string | null
   current_version_id: number
@@ -51,6 +53,8 @@ export interface ActivityVersion {
   target_value: number | null
   target_unit: string | null
   weekdays: number
+  start_time: string | null
+  end_time: string | null
   valid_from: string
   valid_to: string | null
 }
@@ -81,6 +85,8 @@ export interface DayItem {
   target_type: TargetType
   target_value: number | null
   target_unit: string | null
+  start_time: string | null
+  end_time: string | null
   status: LogStatus | 'pending'
   minutes_actual: number | null
   note: string | null
@@ -143,3 +149,122 @@ export interface DashboardData {
   next_exam: ExamPeriod | null
   recent_logs: Log[]
 }
+
+// ── Syllabus & Subjects Types ────────────────────────────────────────────────
+
+export type ReadinessStatus = 'On track' | 'Slightly behind' | 'Behind' | 'No exam linked'
+
+export interface ExamReadinessResult {
+  examLinked: boolean
+  examName: string | null
+  examStartDate: string | null
+  daysLeft: number | null
+  topicsRemaining: number
+  topicsPerDayNeeded: number | null
+  actualAvgPerDay: number
+  status: ReadinessStatus
+}
+
+export interface SubjectSyllabusSummary {
+  id: number
+  name: string
+  color: string
+  sort_order: number
+  archived_at: string | null
+  total_topics: number
+  done_topics: number
+  progress_pct: number
+  total_hours: number
+  week_hours: number
+  exam_readiness: ExamReadinessResult
+}
+
+export interface TopicResource {
+  id: number
+  topic_id: number
+  title: string
+  url: string
+}
+
+export interface TopicRecord {
+  id: number
+  module_id: number
+  title: string
+  notes: string | null
+  priority: 'low' | 'medium' | 'high'
+  confidence: number
+  is_done: number
+  done_at: string | null
+  next_revision_date: string | null
+  revision_step: number
+  sort_order: number
+  archived_at: string | null
+  created_at: string
+  resource_count?: number
+  module_title?: string
+  subject_id?: number
+  subject_name?: string
+  subject_color?: string
+}
+
+export interface ModuleRecord {
+  id: number
+  subject_id: number
+  title: string
+  sort_order: number
+  target_date: string | null
+  archived_at: string | null
+  created_at: string
+  topics: TopicRecord[]
+  progress: {
+    total: number
+    done: number
+    pct: number
+  }
+}
+
+export interface SubjectDetailData {
+  subject: Subject & { sort_order: number }
+  modules: ModuleRecord[]
+  progress: {
+    total: number
+    done: number
+    pct: number
+    weighted_total?: number
+    weighted_done?: number
+  }
+  total_hours: number
+  week_hours: number
+  exam_readiness: ExamReadinessResult
+  weakest_topics: TopicRecord[]
+  progress_timeline: Array<{
+    date: string
+    daily_completed: number
+    cumulative_done: number
+  }>
+}
+
+export interface SyllabusAnalyticsData {
+  completion_by_subject: Array<{
+    id: number
+    name: string
+    color: string
+    total: number
+    done: number
+    pct: number
+  }>
+  avg_confidence_by_subject: Array<{
+    id: number
+    name: string
+    color: string
+    avg_confidence: number | null
+  }>
+  topics_completed_per_week: Array<{
+    week_label: string
+    start: string
+    end: string
+    count: number
+  }>
+  revision_completion_rate: number
+}
+

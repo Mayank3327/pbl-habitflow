@@ -71,6 +71,8 @@ export function loadEngineInput(
       av.target_value,
       av.target_unit,
       av.weekdays,
+      av.start_time,
+      av.end_time,
       av.valid_from,
       av.valid_to,
       a.archived_at   AS activity_archived_at,

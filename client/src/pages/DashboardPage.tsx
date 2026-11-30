@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
-import { DashboardData, DayItem } from '../types/api'
+import { DashboardData, DayItem, SubjectSyllabusSummary, TopicRecord } from '../types/api'
 import { formatDate, pctStr, STATUS_STYLES } from '../lib/utils'
 import { SkeletonCard, SkeletonList } from '../components/ui/Skeleton'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -20,6 +20,8 @@ import {
   GraduationCap,
   Sparkles,
   BookOpen,
+  RotateCw,
+  ChevronRight,
 } from 'lucide-react'
 
 export default function DashboardPage() {
@@ -67,6 +69,30 @@ export default function DashboardPage() {
     onError: (err: Error) => toast(err.message, 'error'),
   })
 
+  // Fetch Subjects Syllabus summary
+  const { data: syllabusData } = useQuery<{ subjects: SubjectSyllabusSummary[] }>({
+    queryKey: ['syllabus-subjects'],
+    queryFn: () => api.get<{ subjects: SubjectSyllabusSummary[] }>('/syllabus/subjects'),
+  })
+
+  // Fetch Revision Queue
+  const { data: revQueueData } = useQuery<{ queue: TopicRecord[] }>({
+    queryKey: ['syllabus-revision-queue'],
+    queryFn: () => api.get<{ queue: TopicRecord[] }>('/syllabus/revision-queue'),
+  })
+
+  // Quick mark revised mutation from dashboard
+  const reviseMut = useMutation({
+    mutationFn: (topicId: number) => api.post(`/syllabus/topics/${topicId}/revise`, {}),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['syllabus-revision-queue'] })
+      queryClient.invalidateQueries({ queryKey: ['syllabus-subjects'] })
+      queryClient.invalidateQueries({ queryKey: ['syllabus-analytics'] })
+      toast('Topic marked as revised! Next interval scheduled. 🧠', 'success')
+    },
+    onError: (err: Error) => toast(err.message, 'error'),
+  })
+
   const todaySummary = dash?.day_summary
   const todayItems = todaySummary?.items ?? []
   const todayPct = todaySummary?.pct
@@ -76,6 +102,24 @@ export default function DashboardPage() {
   const studyHours = dash?.study_hours_this_week ?? 0
   const weeklyGoal = dash?.weekly_goal_hours ?? 15
   const studyProgressPct = Math.min(100, Math.round((studyHours / weeklyGoal) * 100))
+
+  // Syllabus metrics
+  const subjects = syllabusData?.subjects ?? []
+  const totalTopics = subjects.reduce((acc, s) => acc + s.total_topics, 0)
+  const doneTopics = subjects.reduce((acc, s) => acc + s.done_topics, 0)
+  const overallSyllabusPct = totalTopics > 0 ? Math.round((doneTopics / totalTopics) * 100) : 0
+
+  // Subject with nearest exam
+  const nearestExamSubject = useMemo(() => {
+    const withExams = subjects.filter(
+      (s) => s.exam_readiness && s.exam_readiness.examLinked && s.exam_readiness.daysLeft !== null && s.exam_readiness.daysLeft >= 0
+    )
+    if (withExams.length === 0) return null
+    withExams.sort((a, b) => (a.exam_readiness.daysLeft ?? 999) - (b.exam_readiness.daysLeft ?? 999))
+    return withExams[0]
+  }, [subjects])
+
+  const revisionQueue = revQueueData?.queue ?? []
 
   // Next exam countdown
   const nextExam = dash?.next_exam
@@ -282,6 +326,175 @@ export default function DashboardPage() {
                 : 'Habits completed / (completed + missed)'}
             </p>
           </div>
+        </div>
+      </div>
+
+      {/* ── Three Small Syllabus Cards ── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 1. Overall Syllabus Completion % */}
+        <div className="card p-5 space-y-3 shadow-card hover:shadow-card-hover transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-violet-600" />
+              Syllabus Completion
+            </span>
+            <Link to="/subjects" className="text-[11px] font-semibold text-violet-600 hover:text-violet-700 flex items-center">
+              All Subjects <ArrowRight className="w-3 h-3 ml-0.5" />
+            </Link>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold text-ink">{overallSyllabusPct}%</span>
+                <span className="text-xs text-ink-muted">curriculum done</span>
+              </div>
+              <span className="text-xs font-medium text-ink-muted">
+                {doneTopics} / {totalTopics} topics
+              </span>
+            </div>
+
+            <div className="w-full h-2 rounded-full bg-surface-bg border border-surface-border overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-violet-500 to-indigo-600 rounded-full transition-all duration-500"
+                style={{ width: `${overallSyllabusPct}%` }}
+              />
+            </div>
+
+            <p className="text-[11px] text-ink-muted truncate">
+              {subjects.length > 0
+                ? `${subjects.length} enrolled subjects tracked`
+                : 'No subjects created yet'}
+            </p>
+          </div>
+        </div>
+
+        {/* 2. "Revise Today" Count with the first few topics */}
+        <div className="card p-5 space-y-3 shadow-card hover:shadow-card-hover transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+              <RotateCw className="w-3.5 h-3.5 text-amber-600" />
+              Revise Today
+            </span>
+            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+              revisionQueue.length > 0
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-emerald-50 text-emerald-700'
+            }`}>
+              {revisionQueue.length} {revisionQueue.length === 1 ? 'due' : 'due'}
+            </span>
+          </div>
+
+          {revisionQueue.length === 0 ? (
+            <div className="py-2 space-y-1">
+              <p className="text-xs font-medium text-ink">All caught up on revisions! 🎉</p>
+              <p className="text-[11px] text-ink-muted">
+                Spaced repetition prompts will appear at 1, 3, 7, and 21 day intervals.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="space-y-1.5 max-h-[85px] overflow-y-auto pr-0.5">
+                {revisionQueue.slice(0, 2).map((top) => (
+                  <div
+                    key={top.id}
+                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg border border-surface-border bg-surface-bg/50 text-xs"
+                  >
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      {top.subject_color && (
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: top.subject_color }}
+                          title={top.subject_name}
+                        />
+                      )}
+                      <span className="font-medium text-ink truncate text-[11px]">
+                        {top.title}
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => reviseMut.mutate(top.id)}
+                      disabled={reviseMut.isPending}
+                      className="px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-700 text-white text-[10px] font-bold shrink-0 transition-colors"
+                      title="Mark as Revised today"
+                    >
+                      Revised
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {revisionQueue.length > 2 && (
+                <Link
+                  to="/subjects"
+                  className="text-[11px] font-semibold text-violet-600 hover:text-violet-700 flex items-center justify-end"
+                >
+                  +{revisionQueue.length - 2} more due in Revision Queue <ChevronRight className="w-3 h-3 ml-0.5" />
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 3. Subject with Nearest Exam & Readiness Status */}
+        <div className="card p-5 space-y-3 shadow-card hover:shadow-card-hover transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-ink-muted uppercase tracking-wider flex items-center gap-1.5">
+              <GraduationCap className="w-3.5 h-3.5 text-violet-600" />
+              Nearest Exam Readiness
+            </span>
+            {nearestExamSubject && nearestExamSubject.exam_readiness.examLinked && (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                nearestExamSubject.exam_readiness.status === 'On track'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : nearestExamSubject.exam_readiness.status === 'Slightly behind'
+                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+              }`}>
+                {nearestExamSubject.exam_readiness.status}
+              </span>
+            )}
+          </div>
+
+          {nearestExamSubject && nearestExamSubject.exam_readiness.examLinked ? (
+            <div className="space-y-1.5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-bold text-ink truncate max-w-[180px]">
+                  {nearestExamSubject.name}
+                </span>
+                <span className="text-[11px] font-semibold text-amber-700">
+                  {nearestExamSubject.exam_readiness.daysLeft != null && nearestExamSubject.exam_readiness.daysLeft >= 0
+                    ? `${nearestExamSubject.exam_readiness.daysLeft} days left`
+                    : 'Exam today'}
+                </span>
+              </div>
+
+              <div className="text-xs text-ink-muted truncate">
+                {nearestExamSubject.exam_readiness.examName}
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-surface-border text-[11px]">
+                <span className="text-ink-muted">
+                  <span className="font-bold text-ink">{nearestExamSubject.exam_readiness.topicsRemaining}</span> topics left
+                </span>
+                <span className="text-ink-muted">
+                  Needed: <span className="font-semibold text-ink">{nearestExamSubject.exam_readiness.topicsPerDayNeeded ?? 0}/d</span>
+                  {' '}(pace: {nearestExamSubject.exam_readiness.actualAvgPerDay}/d)
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="py-2 space-y-1">
+              <p className="text-xs font-medium text-ink">No exam linked to subjects</p>
+              <p className="text-[11px] text-ink-muted">
+                Link a subject to an upcoming exam to see countdown & pace readiness.
+              </p>
+              <Link to="/subjects" className="text-[11px] font-semibold text-violet-600 hover:text-violet-700 inline-block pt-1">
+                Configure Subjects &rarr;
+              </Link>
+            </div>
+          )}
         </div>
       </div>
 

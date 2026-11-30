@@ -5,7 +5,9 @@ import { todayLocal } from '../engine/engine.js'
 
 const router = Router()
 
-const ActivityCreateSchema = z.object({
+const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/
+
+const ActivityBaseSchema = z.object({
   routine_id: z.number().int().positive('Routine is required'),
   subject_id: z.number().int().positive().nullable().optional(),
   name: z.string().trim().min(1, 'Name is required').max(100),
@@ -14,7 +16,26 @@ const ActivityCreateSchema = z.object({
   target_value: z.number().positive().nullable().optional(),
   target_unit: z.string().trim().max(20).nullable().optional(),
   weekdays: z.number().int().min(1).max(127), // bitmask: bit0=Mon ... bit6=Sun
+  start_time: z.string().trim().regex(timeRegex, 'Start time must be HH:mm').nullable().optional(),
+  end_time: z.string().trim().regex(timeRegex, 'End time must be HH:mm').nullable().optional(),
 })
+
+const ActivityCreateSchema = ActivityBaseSchema
+  .refine(data => {
+    const hasStart = !!data.start_time
+    const hasEnd = !!data.end_time
+    return (hasStart && hasEnd) || (!hasStart && !hasEnd)
+  }, {
+    message: 'Start time and end time must be provided together',
+    path: ['end_time'],
+  })
+  .refine(data => {
+    if (!data.start_time || !data.end_time) return true
+    return data.end_time > data.start_time
+  }, {
+    message: 'End time must be after start time',
+    path: ['end_time'],
+  })
 
 const ActivityUpdateSchema = ActivityCreateSchema
 
@@ -43,6 +64,8 @@ router.get('/', (req, res) => {
       av.target_value,
       av.target_unit,
       av.weekdays,
+      av.start_time,
+      av.end_time,
       av.is_active,
       av.valid_from,
       a.archived_at
@@ -99,8 +122,9 @@ router.post('/', (req, res) => {
       INSERT INTO activity_versions (
         activity_id, routine_id, subject_id, name, description,
         target_type, target_value, target_unit, weekdays,
+        start_time, end_time,
         valid_from, valid_to, is_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1)
     `).run(
       newActId,
       d.routine_id,
@@ -111,6 +135,8 @@ router.post('/', (req, res) => {
       d.target_value ?? null,
       d.target_unit ?? null,
       d.weekdays,
+      d.start_time ?? null,
+      d.end_time ?? null,
       today
     )
     newVerId = Number(verInfo.lastInsertRowid)
@@ -132,6 +158,8 @@ router.post('/', (req, res) => {
       av.target_value,
       av.target_unit,
       av.weekdays,
+      av.start_time,
+      av.end_time,
       av.is_active,
       av.valid_from,
       a.archived_at
@@ -183,7 +211,8 @@ router.put('/:id', (req, res) => {
         db.prepare(`
           UPDATE activity_versions
           SET routine_id = ?, subject_id = ?, name = ?, description = ?,
-              target_type = ?, target_value = ?, target_unit = ?, weekdays = ?
+              target_type = ?, target_value = ?, target_unit = ?, weekdays = ?,
+              start_time = ?, end_time = ?
           WHERE id = ?
         `).run(
           d.routine_id,
@@ -194,6 +223,8 @@ router.put('/:id', (req, res) => {
           d.target_value ?? null,
           d.target_unit ?? null,
           d.weekdays,
+          d.start_time ?? null,
+          d.end_time ?? null,
           cur.id
         )
         updatedVerId = cur.id
@@ -206,8 +237,9 @@ router.put('/:id', (req, res) => {
           INSERT INTO activity_versions (
             activity_id, routine_id, subject_id, name, description,
             target_type, target_value, target_unit, weekdays,
+            start_time, end_time,
             valid_from, valid_to, is_active
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
         `).run(
           id,
           d.routine_id,
@@ -218,6 +250,8 @@ router.put('/:id', (req, res) => {
           d.target_value ?? null,
           d.target_unit ?? null,
           d.weekdays,
+          d.start_time ?? null,
+          d.end_time ?? null,
           today,
           cur.is_active
         )
@@ -244,6 +278,8 @@ router.put('/:id', (req, res) => {
       av.target_value,
       av.target_unit,
       av.weekdays,
+      av.start_time,
+      av.end_time,
       av.is_active,
       av.valid_from,
       a.archived_at
@@ -292,8 +328,9 @@ router.patch('/:id/toggle', (req, res) => {
           INSERT INTO activity_versions (
             activity_id, routine_id, subject_id, name, description,
             target_type, target_value, target_unit, weekdays,
+            start_time, end_time,
             valid_from, valid_to, is_active
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
         `).run(
           id,
           cur.routine_id,
@@ -304,6 +341,8 @@ router.patch('/:id/toggle', (req, res) => {
           cur.target_value,
           cur.target_unit,
           cur.weekdays,
+          cur.start_time ?? null,
+          cur.end_time ?? null,
           today,
           newStatus
         )

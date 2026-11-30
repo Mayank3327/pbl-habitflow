@@ -466,24 +466,32 @@ export default function RoutinesPage() {
                               <p className="text-xs text-ink-muted line-clamp-2">{act.description}</p>
                             )}
 
-                            {/* Scheduled Weekdays */}
-                            <div className="flex items-center gap-1 pt-1">
-                              {WEEKDAY_LABELS.map((day: string, dIdx: number) => {
-                                const activeDay = maskHasBit(act.weekdays, dIdx)
-                                return (
-                                  <span
-                                    key={day}
-                                    className={`w-6 h-5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors ${
-                                      activeDay
-                                        ? 'bg-violet-100 text-violet-700'
-                                        : 'bg-surface-bg text-ink-faint'
-                                    }`}
-                                  >
-                                    {day[0]}
+                              {/* Scheduled Weekdays & Time */}
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <div className="flex items-center gap-1">
+                                  {WEEKDAY_LABELS.map((day: string, dIdx: number) => {
+                                    const activeDay = maskHasBit(act.weekdays, dIdx)
+                                    return (
+                                      <span
+                                        key={day}
+                                        className={`w-6 h-5 flex items-center justify-center rounded text-[10px] font-semibold transition-colors ${
+                                          activeDay
+                                            ? 'bg-violet-100 text-violet-700'
+                                            : 'bg-surface-bg text-ink-faint'
+                                        }`}
+                                      >
+                                        {day[0]}
+                                      </span>
+                                    )
+                                  })}
+                                </div>
+                                {act.start_time && act.end_time && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted bg-surface-bg px-2 py-0.5 rounded border border-surface-border">
+                                    <Clock className="w-3 h-3 text-violet-500" />
+                                    {act.start_time} to {act.end_time}
                                   </span>
-                                )
-                              })}
-                            </div>
+                                )}
+                              </div>
                           </div>
 
                           {/* Action Buttons */}
@@ -582,6 +590,8 @@ export default function RoutinesPage() {
           target_value?: number | null
           target_unit?: string | null
           weekdays: number
+          start_time?: string | null
+          end_time?: string | null
         }) => {
           if (editingActivity) {
             await updateActivityMut.mutateAsync({ id: editingActivity.id, data })
